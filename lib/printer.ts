@@ -660,6 +660,10 @@ function genericPrintNoParens(
         }
 
         parts.push(" from ");
+      } else if (n.importKind && n.importKind !== "value") {
+        // Only value imports can leave out the braces: `import type "a"` is
+        // not valid syntax.
+        parts.push("{} from ");
       }
 
       parts.push(

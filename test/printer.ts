@@ -825,6 +825,24 @@ describe("printer", function () {
     assert.strictEqual(printer.printGenerically(ast).code, code);
   });
 
+  it("keeps the braces of type imports without specifiers", function () {
+    const flowParser = require("flow-parser");
+    const cases: [string, any][] = [
+      ["type", flowParser],
+      ["typeof", flowParser],
+      ["type", tsParser],
+    ];
+
+    cases.forEach(([kind, parser]) => {
+      const ast = parse(`import ${kind} { A } from "a";`, { parser });
+      ast.program.body[0].specifiers = [];
+
+      const expected = `import ${kind} {} from "a";`;
+      assert.strictEqual(recast.print(ast).code, expected);
+      assert.strictEqual(recast.prettyPrint(ast).code, expected);
+    });
+  });
+
   it("export namespace", function () {
     const printer = new Printer();
 
