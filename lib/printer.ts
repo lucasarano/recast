@@ -1164,15 +1164,18 @@ function genericPrintNoParens(
 
     case "IfStatement": {
       let con = path.call(print, "consequent");
+      let isBlock = namedTypes.BlockStatement.check(n.consequent);
       if (n.alternate && util.hasDanglingElse(n.consequent)) {
         con = concat(["{\n", con.indent(options.tabWidth), "\n}"]);
+        isBlock = true;
       }
       con = adjustClause(con, options);
       parts.push("if (", path.call(print, "test"), ")", con);
 
       if (n.alternate)
         parts.push(
-          endsWithBrace(con) ? " else" : "\nelse",
+          // Without a semicolon, only a new line ends `a = {}`.
+          isBlock && endsWithBrace(con) ? " else" : "\nelse",
           adjustClause(path.call(print, "alternate"), options),
         );
 
@@ -1248,7 +1251,8 @@ function genericPrintNoParens(
 
       parts.push(doBody);
 
-      if (endsWithBrace(doBody)) parts.push(" while");
+      if (namedTypes.BlockStatement.check(n.body) && endsWithBrace(doBody))
+        parts.push(" while");
       else parts.push("\nwhile");
 
       parts.push(" (", path.call(print, "test"), ");");

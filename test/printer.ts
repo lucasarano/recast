@@ -276,6 +276,48 @@ describe("printer", function () {
     );
   });
 
+  ["esprima", "acorn", "babel", "flow", "typescript"].forEach((parserName) => {
+    it(parserName + " breaks the line after a missing semicolon", function () {
+      const parser = require("../parsers/" + parserName);
+      const options = { tabWidth: 2, lineTerminator: "\n" };
+
+      [
+        "\n  a = {}",
+        "\n  return function () {}",
+        " a = {\n  b: 1\n}",
+        "\n  while (b) a = {}",
+      ].forEach((clause) => {
+        const statement = recast.parse(`if (x)${clause}`, { parser }).program
+          .body[0];
+        statement.alternate = b.blockStatement([]);
+        assert.strictEqual(
+          recast.print(statement, options).code,
+          `if (x)${clause}\nelse {}`,
+        );
+        assert.strictEqual(
+          recast.print(
+            b.doWhileStatement(statement.consequent, statement.test),
+            options,
+          ).code,
+          `do${clause}\nwhile (x);`,
+        );
+      });
+
+      const blocks = "do {\n  a();\n} while (x);";
+      assert.strictEqual(
+        recast.prettyPrint(recast.parse(blocks, { parser }), options).code,
+        blocks,
+      );
+
+      const nested = recast.parse("if (x) if (y) a = {}", { parser });
+      nested.program.body[0].alternate = b.blockStatement([]);
+      assert.strictEqual(
+        recast.print(nested, options).code,
+        "if (x) {\n  if (y) a = {}\n} else {}",
+      );
+    });
+  });
+
   it("keeps the alias of string export specifiers", function () {
     const parser = require("../parsers/babel");
     const options = { tabWidth: 2 };
