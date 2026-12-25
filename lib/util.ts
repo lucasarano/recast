@@ -322,6 +322,13 @@ export function fixFaultyLocations(node: any, lines: Lines) {
         }
       }
     }
+
+    // The .loc of a method's type includes the key, which the type doesn't
+    // print, so make sure that the two are always reprinted together.
+    const valueLoc = node.value.loc;
+    if (loc && valueLoc && comparePos(loc.start, valueLoc.start) === 0) {
+      node.value.loc = null;
+    }
   }
 }
 
@@ -549,5 +556,17 @@ export function canOmitArrowParens(node: any) {
     !node.rest &&
     !node.typeParameters &&
     !node.returnType
+  );
+}
+
+// Whether a node is a method, a getter or a setter of a Flow object type.
+// Optional methods have no syntax, so they are printed as properties.
+export function isObjectTypeMethod(node: any) {
+  return (
+    node?.type === "ObjectTypeProperty" &&
+    node.value.type === "FunctionTypeAnnotation" &&
+    (node.kind === "get" ||
+      node.kind === "set" ||
+      (!!node.method && !node.optional))
   );
 }

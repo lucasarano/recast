@@ -1865,6 +1865,7 @@ function genericPrintNoParens(
       const parent = path.getParentNode(0);
       const isArrowFunctionTypeAnnotation = !(
         namedTypes.ObjectTypeCallProperty.check(parent) ||
+        util.isObjectTypeMethod(parent) ||
         (namedTypes.ObjectTypeInternalSlot.check(parent) && parent.method) ||
         namedTypes.DeclareFunction.check(path.getParentNode(2))
       );
@@ -1872,17 +1873,30 @@ function genericPrintNoParens(
       const needsColon =
         isArrowFunctionTypeAnnotation &&
         !namedTypes.FunctionTypeParam.check(parent) &&
+        !namedTypes.ObjectTypeIndexer.check(parent) &&
+        !namedTypes.ObjectTypeProperty.check(parent) &&
         !namedTypes.TypeAlias.check(parent);
 
       if (needsColon) {
         parts.push(": ");
       }
 
+      // `A | B => C` is a union, and `?(A | B) => C` a nullable function type.
+      let firstType = n.params[0]?.typeAnnotation;
+      while (firstType?.type === "NullableTypeAnnotation") {
+        firstType = firstType.typeAnnotation;
+      }
+
       const hasTypeParameters = !!n.typeParameters;
       const needsParens =
+        !isArrowFunctionTypeAnnotation ||
         hasTypeParameters ||
         n.params.length !== 1 ||
         n.params[0].name ||
+        n.rest ||
+        namedTypes.FunctionTypeAnnotation.check(firstType) ||
+        namedTypes.IntersectionTypeAnnotation.check(firstType) ||
+        namedTypes.UnionTypeAnnotation.check(firstType) ||
         !printDanglingComments(path, print).isEmpty();
 
       parts.push(
@@ -1997,14 +2011,20 @@ function genericPrintNoParens(
 
       return concat(parts);
 
-    case "ObjectTypeProperty":
+    case "ObjectTypeProperty": {
+      const isMethod = util.isObjectTypeMethod(n);
+      const isAccessor = isMethod && (n.kind === "get" || n.kind === "set");
       return concat([
+        n.static ? "static " : "",
+        n.proto ? "proto " : "",
+        isAccessor ? n.kind + " " : "",
         printVariance(path, print),
         path.call(print, "key"),
-        n.optional ? "?" : "",
-        ": ",
+        n.optional && !isMethod ? "?" : "",
+        isMethod ? "" : ": ",
         path.call(print, "value"),
       ]);
+    }
 
     case "ObjectTypeInternalSlot":
       return concat([

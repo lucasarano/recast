@@ -16,6 +16,7 @@ import {
   hasDefiniteAssertion,
   hasDefiniteToken,
   hasDanglingElse,
+  isObjectTypeMethod,
   isShorthandProperty,
   isShorthandSpecifier,
 } from "./util";
@@ -217,6 +218,11 @@ export function getReprinter(path: FastPathInstance) {
   const reprints: Reprint[] = [];
 
   if (!lines || !findReprints(path, reprints)) return;
+
+  // The source of this function type has an arrow, which a method can't have.
+  // The types of methods from the source don't have a .loc.
+  const parent = path.getParentNode();
+  if (isObjectTypeMethod(parent) && parent.value === node) return;
 
   // The comments before and after this node are outside origLoc, so they
   // can't be patched here. They are printed together with the node instead,

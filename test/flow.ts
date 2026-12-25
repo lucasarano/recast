@@ -379,6 +379,104 @@ describe("type syntax", function () {
     );
   });
 
+  [
+    ["flow-parser", "flow-parser"],
+    ["Babel Flow", "../parsers/flow"],
+  ].forEach(([title, parser]) => {
+    describe(`function types of members with ${title}`, () => {
+      const b = types.builders;
+      const parseOptions = { parser: require(parser) };
+
+      function edit(source: string, visitor: any) {
+        const ast = parse(source, parseOptions);
+        types.visit(ast, visitor);
+        return printer.print(ast).code;
+      }
+
+      function editMember(source: string, change: (member: any) => void) {
+        return edit(source, {
+          visitObjectTypeProperty(path: any) {
+            change(path.node);
+            return false;
+          },
+        });
+      }
+
+      [
+        "declare interface A { setTime(d: Date): void }",
+        "interface A { a: (d: Date) => void }",
+        "interface A { a?: (d: Date) => void }",
+        "interface A { [key: string]: (d: Date) => void }",
+        "type A = { +a: () => void };",
+        "type A = { a<T>(b: T): T };",
+        "type A = { a(b: () => void): void };",
+        "type A = { set a(b: () => void): void };",
+        "type A = { get(): void };",
+        "type A = { a(string): void };",
+        "declare class A { static a(): void }",
+        "declare class A { static get a(): number }",
+        "declare class A { static +a: () => void }",
+        "declare class A { proto a: () => void }",
+        "type A = { a: ?string => void };",
+        "type A = (string, ...b: B) => void;",
+        "type A = (B | C) => void;",
+        "type A = (?(B & C)) => void;",
+        "type A = (() => void) => void;",
+      ].forEach((source) => {
+        it(`prints ${source}`, () => {
+          check(source, parseOptions);
+        });
+      });
+
+      it("prints the name of a changed method once", () => {
+        const source = "declare class A { static a(b: B): void }";
+
+        assert.strictEqual(
+          editMember(source, ({ key }) => {
+            key.name = "c";
+          }),
+          "declare class A { static c(b: B): void }",
+        );
+        assert.strictEqual(
+          editMember(source, ({ value }) => {
+            value.params.push(value.params[0]);
+          }),
+          "declare class A { static a(b: B, b: B): void }",
+        );
+        assert.strictEqual(
+          editMember(source, (member) => {
+            member.optional = true;
+          }),
+          "declare class A { static a?: (b: B) => void }",
+        );
+        assert.strictEqual(
+          editMember(source, (member) => {
+            member.value = b.stringTypeAnnotation();
+          }),
+          "declare class A { static a: string }",
+        );
+      });
+
+      it("prints a method whose type comes from a property", () => {
+        const { value } = parse("type A = { a: (b: B) => void };", parseOptions)
+          .program.body[0].right.properties[0];
+
+        assert.strictEqual(
+          editMember("type A = { a: (b: B) => void };", (member) => {
+            member.method = true;
+          }),
+          "type A = { a(b: B): void };",
+        );
+        assert.strictEqual(
+          editMember("type A = { a(): void };", (member) => {
+            member.value = value;
+          }),
+          "type A = { a(b: B): void };",
+        );
+      });
+    });
+  });
+
   describe("type arguments in fields used by newer parsers", () => {
     const { typeParameterInstantiation, stringTypeAnnotation } = types.builders;
 
