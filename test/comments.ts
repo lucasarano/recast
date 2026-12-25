@@ -1664,6 +1664,50 @@ function runTestsForParser(parserId: any) {
     });
   });
 
+  if (["babel", "flow", "typescript"].includes(parserName)) {
+    pit("keeps comments inside the decorators of a property", function () {
+      const code = [
+        "class A {",
+        "  @D({",
+        "    // c",
+        "    b: 1",
+        "  })",
+        "  a = 1;",
+        "}",
+      ].join(eol);
+      const ast = recast.parse(code, { parser });
+      assert.strictEqual(recast.prettyPrint(ast, { tabWidth: 2 }).code, code);
+
+      ast.program.body[0].body.body[0].static = true;
+      assert.strictEqual(
+        recast.print(ast).code,
+        code.replace("a = 1", "static a = 1"),
+      );
+    });
+
+    pit("keeps the comment after a decorator that is removed", function () {
+      const code = "class A {\n  @D(/* c */ x) // d\n  a = 1;\n}";
+      const ast = recast.parse(code, { parser });
+      ast.program.body[0].body.body[0].decorators = null;
+      assert.strictEqual(
+        recast.print(ast).code,
+        ["class A {", "  // d", "  a = 1;", "}"].join(eol),
+      );
+    });
+
+    pit("keeps comments inside the decorators of a parameter", function () {
+      const code = "class A {\n  constructor(@D(/* c */ x) a: B) {}\n}";
+      const ast = recast.parse(code, { parser });
+      ast.program.body[0].body.body[0].params[0].name = "b";
+      assert.strictEqual(
+        recast.print(ast).code,
+        ["class A {", "  constructor(@D(/* c */ x)", "  b: B) {}", "}"].join(
+          eol,
+        ),
+      );
+    });
+  }
+
   // These parentheses belong to the enclosing node and don't wrap the next one.
   const casesBeforeOtherParens = [
     ["function f /* f */ (a) {}", "function f /* f */(a) {}"],

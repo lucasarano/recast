@@ -82,10 +82,28 @@ function getSortedChildNodes(node: Node, lines: Lines, resultArray?: Node[]) {
   return resultArray;
 }
 
+function containsComment(node: Node, comment: ParsedComment) {
+  return (
+    !!node.loc &&
+    comparePos(node.loc.start, comment.loc.start) <= 0 &&
+    comparePos(comment.loc.end, node.loc.end) <= 0
+  );
+}
+
 // As efficiently as possible, decorate the comment object with
 // .precedingNode, .enclosingNode, and/or .followingNode properties, at
 // least one of which is guaranteed to be defined.
 function decorateComment(node: Node, comment: ParsedComment, lines: Lines) {
+  // The decorators of class properties, parameters and some other nodes are
+  // missing from the child nodes, because ast-types defines no field for them.
+  const decorator = (node as any).decorators?.find((decorator: Node) =>
+    containsComment(decorator, comment),
+  );
+  if (decorator) {
+    decorateComment((comment.enclosingNode = decorator), comment, lines);
+    return;
+  }
+
   const childNodes = getSortedChildNodes(node, lines);
 
   // Time to dust off the old binary search robes and wizard hat.
@@ -98,10 +116,7 @@ function decorateComment(node: Node, comment: ParsedComment, lines: Lines) {
     const middle = (left + right) >> 1;
     const child = childNodes![middle];
 
-    if (
-      comparePos(child.loc!.start, comment.loc!.start) <= 0 &&
-      comparePos(comment.loc!.end, child.loc!.end) <= 0
-    ) {
+    if (containsComment(child, comment)) {
       // The comment is completely contained by this child node.
       decorateComment((comment.enclosingNode = child), comment, lines);
       return; // Abandon the binary search at this level.
