@@ -1,6 +1,6 @@
 import invariant from "tiny-invariant";
 import * as types from "ast-types";
-import { isInLoopHead, printComments } from "./comments";
+import { isInLoopHead, printComments, splitTrailingComments } from "./comments";
 import FastPath, {
   FastPathInstance,
   isArrowFunctionType,
@@ -781,7 +781,7 @@ function genericPrintNoParens(
           const directive = childPath.getValue();
           const isLast = directive === n.directives[n.directives.length - 1];
           parts.push(
-            maybeAddSemicolon(print(childPath).indent(options.tabWidth)),
+            maybeAddSemicolon(print(childPath)).indent(options.tabWidth),
             isLast && naked.isEmpty()
               ? ""
               : getSpaceAfterDirective(directive, options),
@@ -3532,13 +3532,16 @@ function printExportDeclaration(
     }
   }
 
-  let lines = concat(parts);
+  // Only the declaration, as the last part, can have trailing comments.
+  const [last, comments] = splitTrailingComments(fromString(parts.pop()!));
+  let lines = concat([...parts, last]);
   if (
     lastNonSpaceCharacter(lines) !== ";" &&
     !(
       decl.declaration &&
       (decl.declaration.type === "FunctionDeclaration" ||
         decl.declaration.type === "ClassDeclaration" ||
+        decl.declaration.type === "InterfaceDeclaration" ||
         decl.declaration.type === "TSModuleDeclaration" ||
         decl.declaration.type === "TSInterfaceDeclaration" ||
         decl.declaration.type === "TSEnumDeclaration")
@@ -3546,7 +3549,7 @@ function printExportDeclaration(
   ) {
     lines = concat([lines, ";"]);
   }
-  return lines;
+  return concat([lines, comments]);
 }
 
 function printFlowDeclaration(
@@ -3801,7 +3804,8 @@ function jsxAttributeStr(path: any, options: any) {
 }
 
 function maybeAddSemicolon(lines: Lines) {
-  const eoc = lastNonSpaceCharacter(lines);
-  if (!eoc || "\n};".indexOf(eoc) < 0) return concat([lines, ";"]);
+  const [code, comments] = splitTrailingComments(lines);
+  const eoc = lastNonSpaceCharacter(code);
+  if (!eoc || "\n};".indexOf(eoc) < 0) return concat([code, ";", comments]);
   return lines;
 }

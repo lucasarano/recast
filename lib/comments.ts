@@ -23,6 +23,9 @@ interface ParsedComment extends Comment {
 
 const childNodesCache = new WeakMap<Node, Node[]>();
 
+// For printed lines that end with comments, the code before those comments.
+const codeBeforeComments = new WeakMap<Lines, Lines>();
+
 // TODO Move a non-caching implementation of this function into ast-types,
 // and implement a caching wrapper function here.
 function getSortedChildNodes(node: Node, lines: Lines, resultArray?: Node[]) {
@@ -541,5 +544,15 @@ export function printComments(
     trailingParts.push("\n");
   }
 
-  return concat([...leadingParts, ...trailingParts]);
+  const lines = concat([...leadingParts, ...trailingParts]);
+  if (trailingParts.length > 1) {
+    codeBeforeComments.set(lines, concat([...leadingParts, innerLines]));
+  }
+  return lines;
+}
+
+/** Separates a printed node from the comments after it. */
+export function splitTrailingComments(lines: Lines): [Lines, Lines] {
+  const code = codeBeforeComments.get(lines) || lines;
+  return [code, lines.slice(code.lastPos())];
 }

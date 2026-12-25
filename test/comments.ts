@@ -1620,6 +1620,34 @@ function runTestsForParser(parserId: any) {
     });
   });
 
+  pit("adds no semicolon after the comments of an export", function () {
+    const cases = [
+      ["var a = 1; // one", "var a = 1; // one"],
+      ["var a = 1; /* one */", "var a = 1; /* one */"],
+      // This one has no semicolon.
+      ["var a = {} // one;", "var a = {}; // one;"],
+    ];
+    if (parserName !== "esprima" && parserName !== "acorn") {
+      cases.push(["interface A {} // one", "interface A {} // one"]);
+    }
+    cases.forEach(function ([declaration, expected]) {
+      const ast = recast.parse(declaration + "\n", { parser });
+      ast.program.body[0] = b.exportNamedDeclaration(ast.program.body[0]);
+      const { code } = recast.print(ast, { lineTerminator: "\n" });
+      assert.strictEqual(code, `export ${expected}\n`);
+    });
+  });
+
+  pit("adds no semicolon after the comment of a directive", function () {
+    const code = "function f() {\n  'use strict'; /* one */\n}";
+    const ast = recast.parse(code, { parser });
+    ast.program.body[0].body.body.push(b.returnStatement(null));
+    assert.strictEqual(
+      recast.print(ast, { lineTerminator: "\n" }).code,
+      "function f() {\n  'use strict'; /* one */\n  return;\n}",
+    );
+  });
+
   pit("adds a finally clause after a // comment", function () {
     const ast = recast.parse("try {\n  a();\n} // one\ncatch (e) {}", {
       parser,
