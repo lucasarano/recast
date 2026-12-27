@@ -1127,7 +1127,9 @@ function genericPrintNoParens(
       );
 
     case "Directive": // Babel 6
-      return path.call(print, "value");
+      // The source of a directive includes its semicolon, so a reprinted
+      // directive that takes its place needs one too.
+      return concat([path.call(print, "value"), ";"]);
 
     case "DirectiveLiteral": // Babel 6
       return fromString(

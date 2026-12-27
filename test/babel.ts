@@ -495,6 +495,34 @@ describe("Babel", function () {
     );
   });
 
+  it("keeps the semicolon of a replaced directive", function () {
+    const code = [
+      '"use client"; f();',
+      "function f() {",
+      '  "use strict";',
+      "  [a, b].forEach(g);",
+      "}",
+    ];
+    const ast = recast.parse(code.join(eol), parseOptions);
+    const fnBody = ast.program.body[1].body;
+    const [useStrict] = fnBody.directives;
+    ast.program.directives[0] = b.directive(b.directiveLiteral("use server"));
+    fnBody.directives[0] = b.directive(b.directiveLiteral("use strict"));
+    code[0] = '"use server"; f();';
+    assert.strictEqual(recast.print(ast).code, code.join(eol));
+
+    // A directive with new comments is printed again as well.
+    fnBody.directives[0] = useStrict;
+    useStrict.comments = [b.commentLine(" why", true, false)];
+    code.splice(2, 0, "  // why");
+    assert.strictEqual(recast.print(ast).code, code.join(eol));
+
+    // The block adds no second semicolon when it is printed again too.
+    fnBody.body.push(b.expressionStatement(b.identifier("h")));
+    code.splice(-1, 0, "  h;");
+    assert.strictEqual(recast.print(ast).code, code.join(eol));
+  });
+
   it("should print typescript class elements modifiers", function () {
     const code = ["class A {", "  x;", "}"].join(eol);
 
