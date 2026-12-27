@@ -216,6 +216,14 @@ export function attach(comments: any[], ast: Node, lines: Lines) {
     if (emptyParensOwner) {
       breakTies(tiesToBreak, lines);
       addDanglingComment(emptyParensOwner, comment);
+    } else if (fn && n.TemplateElement.check(pn)) {
+      // A comment next to the text of a template literal is inside ${}, and
+      // would become part of the text if it were attached to it.
+      breakTies(tiesToBreak, lines);
+      addLeadingComment(fn, comment);
+    } else if (pn && n.TemplateElement.check(fn)) {
+      breakTies(tiesToBreak, lines);
+      addTrailingComment(pn, comment);
     } else if (pn && fn) {
       const tieCount = tiesToBreak.length;
       if (tieCount > 0) {
