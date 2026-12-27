@@ -49,6 +49,9 @@ interface Replacement {
 interface Reprint {
   oldPath: FastPathInstance;
   newPath: FastPathInstance;
+  // Set when the keyword of a variable declaration, such as `var`, changed.
+  // Then just the source of that keyword is replaced.
+  keywordLoc?: Loc;
 }
 
 interface PatcherType {
@@ -279,6 +282,11 @@ export function getReprinter(path: FastPathInstance) {
     innerReprints.forEach(function (reprint) {
       const newNode = reprint.newPath.getValue();
       const oldNode = reprint.oldPath.getValue();
+
+      if (reprint.keywordLoc) {
+        patcher.replace(reprint.keywordLoc, newNode.kind);
+        return;
+      }
 
       SourceLocation.assert(oldNode.loc, true);
 
@@ -675,6 +683,26 @@ function findChildReprints(
       continue;
     }
 
+    // The keyword of a variable declaration has no node of its own. Replace
+    // just its source, so that the declarations keep their line breaks. A
+    // declaration moved here from elsewhere is still printed from its own
+    // source instead.
+    if (
+      k === "kind" &&
+      newNode.type === "VariableDeclaration" &&
+      newNode.original === oldNode &&
+      typeof newValue === "string"
+    ) {
+      const keywordLoc = getKeywordLoc(oldNode);
+      if (!keywordLoc) return false;
+      reprints.push({
+        oldPath: oldPath.copy(),
+        newPath: newPath.copy(),
+        keywordLoc,
+      });
+      continue;
+    }
+
     // types.getFieldValue only differs from a plain property read when the
     // value is undefined (it may then return the field's default).
     newPath.stack.push(
@@ -749,6 +777,28 @@ function findChildReprints(
   }
 
   return true;
+}
+
+// Returns the location of the `var`, `let`, `const`, `using` or `await using`
+// before the first declarator of a parsed variable declaration, or null. The
+// declarator is used because exported declarations have no .loc.
+function getKeywordLoc({ kind, declarations }: any): Loc | null {
+  const loc = declarations?.[0]?.loc;
+  if (!loc?.tokens || typeof kind !== "string") return null;
+
+  const { tokens } = loc;
+  let last = loc.start.token - 1;
+  while (isCommentToken(tokens[last])) last--;
+  const first = last - kind.split(" ").length + 1;
+  if (first < 0) return null;
+
+  const keywordLoc = {
+    start: tokens[first].loc.start,
+    end: tokens[last].loc.end,
+  };
+  return loc.lines.sliceString(keywordLoc.start, keywordLoc.end) === kind
+    ? keywordLoc
+    : null;
 }
 
 // Returns the first token between yield and the code of its argument, or the

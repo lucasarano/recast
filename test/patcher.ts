@@ -603,3 +603,98 @@ describe("sibling children with shared source ranges", function () {
     },
   );
 });
+
+describe("variable declaration keywords", function () {
+  function check(
+    parserName: string,
+    source: string,
+    kind: string,
+    expected: string,
+  ) {
+    const parser = require("../parsers/" + parserName);
+    const ast = recast.parse(source, { parser });
+    types.visit(ast, {
+      visitVariableDeclaration(path) {
+        path.node.kind = kind as any;
+        this.traverse(path);
+      },
+    });
+    const output = recast.print(ast).code;
+    assert.strictEqual(output, expected);
+    types.astNodesAreEquivalent.assert(
+      recast.parse(output, { parser }).program,
+      ast.program,
+    );
+  }
+
+  ["esprima", "acorn", "babel", "typescript", "flow"].forEach(
+    function (parserName) {
+      // https://github.com/benjamn/recast/issues/268
+      it(parserName + " replaces only the keyword", function () {
+        check(
+          parserName,
+          "var a = 1,\n    b = 2,\n    c = 3;",
+          "let",
+          "let a = 1,\n    b = 2,\n    c = 3;",
+        );
+        check(
+          parserName,
+          "var a = 1, // a\n    b = 2;",
+          "let",
+          "let a = 1, // a\n    b = 2;",
+        );
+        check(
+          parserName,
+          "var /* a */ a = 1,\n    b = 2;",
+          "const",
+          "const /* a */ a = 1,\n    b = 2;",
+        );
+        check(
+          parserName,
+          "for (var i = 0,\n  j = 1; i < j; i++) {}",
+          "let",
+          "for (let i = 0,\n  j = 1; i < j; i++) {}",
+        );
+        check(
+          parserName,
+          "export var a = 1,\n    b = 2;",
+          "const",
+          "export const a = 1,\n    b = 2;",
+        );
+      });
+    },
+  );
+
+  ["babel-ts", "typescript"].forEach(function (parserName) {
+    it(parserName + " replaces only the keyword after declare", function () {
+      check(
+        parserName,
+        "declare var a: number,\n  b: string;",
+        "const",
+        "declare const a: number,\n  b: string;",
+      );
+      check(
+        parserName,
+        "export declare var a: number,\n  b: string;",
+        "let",
+        "export declare let a: number,\n  b: string;",
+      );
+    });
+  });
+
+  it("keeps the layout of declarations that trade places", function () {
+    const ast = recast.parse("var a = 1, // a\n    b = 2;\nlet c = 3, d = 4;");
+    ast.program.body.reverse();
+    assert.strictEqual(
+      recast.print(ast).code,
+      "let c = 3, d = 4;\nvar a = 1, // a\n    b = 2;",
+    );
+  });
+
+  it("babel replaces both words of await using", function () {
+    const source =
+      "async function f() {\n  await using a = x(),\n    b = y();\n}";
+    check("babel", source, "const", source.replace("await using", "const"));
+    check("babel", source.replace("await using", "var"), "await using", source);
+  });
+});
