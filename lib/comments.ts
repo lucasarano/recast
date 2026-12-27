@@ -6,7 +6,12 @@ const isObject = types.builtInTypes.object;
 import type { FastPathInstance } from "./fast-path";
 import type { PrintFunction } from "./printer";
 import { Lines, concat } from "./lines";
-import { comparePos, fixFaultyLocations, isExportDeclaration } from "./util";
+import {
+  comparePos,
+  fixFaultyLocations,
+  isExportDeclaration,
+  isShorthandProperty,
+} from "./util";
 
 type Node = types.namedTypes.Node;
 type Comment = types.namedTypes.Comment;
@@ -67,6 +72,14 @@ function getSortedChildNodes(node: Node, lines: Lines, resultArray?: Node[]) {
     names = Object.keys(node);
   } else if (isObject.check(node)) {
     names = types.getFieldNames(node);
+    // The printer leaves out the key of `{ a = 1 }`, whose source is also
+    // the left side of the value, so a comment there must go to the value.
+    if (
+      isShorthandProperty(node) &&
+      n.AssignmentPattern.check((node as any).value)
+    ) {
+      names = names.filter((name) => name !== "key");
+    }
   } else {
     return resultArray;
   }

@@ -1664,6 +1664,23 @@ function runTestsForParser(parserId: any) {
     });
   });
 
+  pit("keeps the comments of a shorthand property with a default", function () {
+    const ast = recast.parse("const { a /* a */ = /* 1 */ 1, b } = o;", {
+      parser,
+    });
+    assert.strictEqual(
+      recast.prettyPrint(ast, { tabWidth: 2 }).code,
+      ["const {", "  a /* a */ = /* 1 */ 1,", "  b", "} = o;"].join(eol),
+    );
+
+    const [property] = ast.program.body[0].declarations[0].id.properties;
+    property.key.name = "z";
+    assert.strictEqual(
+      recast.print(ast).code,
+      "const { z: a /* a */ = /* 1 */ 1, b } = o;",
+    );
+  });
+
   // These parentheses belong to the enclosing node and don't wrap the next one.
   const casesBeforeOtherParens = [
     ["function f /* f */ (a) {}", "function f /* f */(a) {}"],
