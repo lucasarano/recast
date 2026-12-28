@@ -249,8 +249,10 @@ export type NormalizedOptions = Required<
 export function normalize(opts?: Options): NormalizedOptions {
   const options = opts || defaults;
 
+  // An option set to undefined gets its default, as if it were left out.
   function get(key: keyof Options) {
-    return hasOwn.call(options, key) ? options[key] : defaults[key];
+    const value = hasOwn.call(options, key) ? options[key] : undefined;
+    return value === undefined ? defaults[key] : value;
   }
 
   return {

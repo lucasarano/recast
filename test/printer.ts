@@ -855,6 +855,27 @@ describe("printer", function () {
     );
   });
 
+  it("uses the default value of options that are set to undefined", function () {
+    const code = ["import {a} from 'a';", "function f() {", "return {a};", "}"];
+    const ast = recast.parse(code.join(eol), { parser: undefined });
+
+    assert.strictEqual(
+      recast.prettyPrint(ast, {
+        tabWidth: undefined,
+        objectCurlySpacing: undefined,
+      }).code,
+      [
+        'import { a } from "a";',
+        "",
+        "function f() {",
+        "    return {",
+        "        a",
+        "    };",
+        "}",
+      ].join(eol),
+    );
+  });
+
   it("FunctionDefaultsAndRest", function () {
     const printer = new Printer();
     const funExpr = b.functionExpression(
