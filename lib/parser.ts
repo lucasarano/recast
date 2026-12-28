@@ -101,6 +101,22 @@ export function parse(source: string, options?: Partial<Options>) {
     program = file.program;
   }
 
+  // Babel and Flow put a hashbang in program.interpreter, which is always
+  // printed on the first line. Acorn and other ESTree parsers report it as a
+  // comment, or not at all. As a comment it would lead the first statement,
+  // and move or disappear with it.
+  const hashbang = /^#!(.*)/.exec(sourceWithoutTabs);
+  if (hashbang && !program.interpreter) {
+    comments = comments.filter(
+      (comment) => util.comparePos(comment.loc!.start, lines.firstPos()) > 0,
+    );
+    program.interpreter = b.interpreterDirective(hashbang[1]);
+    program.interpreter.loc = {
+      start: lines.firstPos(),
+      end: { line: 1, column: hashbang[0].length },
+    };
+  }
+
   // Expose file.tokens unless the caller passed false for options.tokens.
   if (options.tokens) {
     file.tokens = tokens;

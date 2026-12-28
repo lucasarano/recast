@@ -296,8 +296,49 @@ function runTestsForParser(parserId: string) {
       const [quasi] = ast.program.body[0].expression.quasi.quasis;
       assert.strictEqual(quasi.value.raw, code.slice(2, -1));
     });
+
+    it("[" + parserName + "] keeps a hashbang on the first line", function () {
+      checkHashbang(parser);
+    });
   }
 }
+
+function checkHashbang(parser: any) {
+  const b = types.builders;
+  const hashbang = "#!/usr/bin/env node\n";
+
+  function check(code: string, edit: (body: any[]) => void, expected: string) {
+    const ast = parse(hashbang + code, { parser });
+    assert.strictEqual(new Printer().print(ast).code, hashbang + code);
+    edit(ast.program.body);
+    assert.strictEqual(new Printer().print(ast).code, hashbang + expected);
+    const generic = new Printer().printGenerically(ast).code;
+    assert.ok(generic.startsWith(hashbang + "bar;"), generic);
+  }
+
+  const bar = () => b.expressionStatement(b.identifier("bar"));
+  check("foo();\n", (body) => body.unshift(bar()), "bar;\nfoo();\n");
+  check("foo();\n", (body) => (body[0] = bar()), "bar;\n");
+  check(
+    "// c\nfoo();\n",
+    (body) => body.unshift(bar()),
+    "bar;\n// c\nfoo();\n",
+  );
+}
+
+describe("hashbang reported as a comment", function () {
+  // Espree reports the hashbang as a comment of type "Hashbang".
+  it("keeps it on the first line", function () {
+    checkHashbang({
+      parse(source: string, options: any) {
+        const ast = require("../parsers/acorn").parse(source, options);
+        assert.strictEqual(ast.comments[0].start, 0);
+        ast.comments[0].type = "Hashbang";
+        return ast;
+      },
+    });
+  });
+});
 
 // The token indices recast records on every node.loc are computed incrementally
 // (see TreeCopier.findTokenRange), so they are only as good as the invariant
