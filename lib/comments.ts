@@ -567,6 +567,22 @@ export function isInLoopHead(path: FastPathInstance) {
   );
 }
 
+// Whether printComments ends the code of this node with a //-style comment,
+// which hides whatever comes after it on the same line.
+export function endsWithLineComment(path: FastPathInstance) {
+  const value = path.getValue();
+  if (!n.Statement.check(value) || isInLoopHead(path)) {
+    return false;
+  }
+  const trailing = (value.comments || []).filter(
+    (comment: any) =>
+      !types.getFieldValue(comment, "leading") &&
+      types.getFieldValue(comment, "trailing"),
+  );
+  const last = trailing[trailing.length - 1];
+  return !!last && last.type !== "Block" && last.type !== "CommentBlock";
+}
+
 export function printComments(
   path: FastPathInstance,
   print: PrintFunction,

@@ -1823,6 +1823,46 @@ function runTestsForParser(parserId: any) {
     });
   });
 
+  pit("keeps the code after a new // comment out of it", function () {
+    [
+      ["a(); b();", "a();// c\nb();"],
+      ["if (x) a(); else b();", "if (x) a();// c\nelse b();"],
+      ["do a(); while (x);", "do a();// c\nwhile (x);"],
+      [
+        "function f() {\n  if (x) { a(); }\n}",
+        "function f() {\n  if (x) { a();// c\n  }\n}",
+      ],
+      ["a(); /* old */ b();", "a();// c\n/* old */ b();"],
+    ].forEach(function ([code, expected]) {
+      const ast = recast.parse(code, { parser });
+      recast.visit(ast, {
+        visitExpressionStatement(path) {
+          const { callee }: any = path.node.expression;
+          if (callee.name === "a") {
+            path.node.comments = [b.commentLine(" c", false, true)];
+          }
+          return false;
+        },
+      });
+      const output = recast.print(ast).code;
+      assert.strictEqual(output, expected);
+      recast.types.astNodesAreEquivalent.assert(
+        recast.parse(output, { parser }).program,
+        ast.program,
+      );
+    });
+  });
+
+  pit("keeps the code after a moved // comment out of it", function () {
+    const ast = recast.parse("a(); // c\nfunction f() { b(); }", { parser });
+    const [statement, f] = ast.program.body;
+    f.body.body[0] = statement;
+    ast.program.body.shift();
+    const output = recast.print(ast).code;
+    assert.strictEqual(output, "function f() { a(); // c\n}");
+    recast.parse(output, { parser });
+  });
+
   pit("adds a finally clause after a // comment", function () {
     const ast = recast.parse("try {\n  a();\n} // one\ncatch (e) {}", {
       parser,

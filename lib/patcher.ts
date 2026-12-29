@@ -1,6 +1,7 @@
 import invariant from "tiny-invariant";
 import * as linesModule from "./lines";
 import * as types from "ast-types";
+import { endsWithLineComment } from "./comments";
 const Printable = types.namedTypes.Printable;
 const ArrowFunctionExpression = types.namedTypes.ArrowFunctionExpression;
 const Comment = types.namedTypes.Comment;
@@ -447,7 +448,33 @@ export function getReprinter(path: FastPathInstance, avoidRootParens = false) {
         newLines = linesModule.concat(newParts);
       }
 
-      patcher.replace(oldNode.loc, newLines);
+      // A // comment at the end of newLines would hide the code that comes
+      // after oldNode on the same line, such as the `}` of `{ a(); }`. That
+      // code goes on the next line, indented like the line oldNode starts on.
+      // The indentation is a number, not spaces, so that it can become tabs.
+      let end = oldNode.loc.end;
+      const next = lines.skipSpaces(loc.end);
+      if (
+        needToPrintNewPathWithComments &&
+        endsWithLineComment(reprint.newPath) &&
+        next &&
+        next.line === loc.end.line
+      ) {
+        const lineBreak = new linesModule.Lines([
+          { line: "", indent: 0, locked: false, sliceStart: 0, sliceEnd: 0 },
+          {
+            line: "",
+            indent: lines.getIndentAt(oldNode.loc.start.line),
+            locked: false,
+            sliceStart: 0,
+            sliceEnd: 0,
+          },
+        ]);
+        newLines = linesModule.concat([newLines, lineBreak]);
+        end = next;
+      }
+
+      patcher.replace({ start: oldNode.loc.start, end }, newLines);
     });
 
     // Recall that origLoc is the .loc of an ancestor node that is
