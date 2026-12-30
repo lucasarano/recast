@@ -204,8 +204,11 @@ describe("source maps", function () {
       assert.deepEqual(orig1, orig2);
 
       // Make sure the two-step source map refers back to the original
-      // source instead of the intermediate source.
-      assert.strictEqual(orig2.source, "original.js");
+      // source instead of the intermediate source. The { of the reprinted
+      // function body is new code, which has no source in either map.
+      if (orig1.source !== null) {
+        assert.strictEqual(orig2.source, "original.js");
+      }
     });
   });
 
@@ -353,6 +356,34 @@ describe("source maps", function () {
         },
       );
     });
+  });
+
+  it("does not map new code to the reused code before it", function () {
+    const code = "f(2);";
+    const ast = parse(code, { sourceFileName: "source.js" });
+    const call = ast.program.body[0].expression;
+    // The call keeps its parentheses and semicolon, with new code in between.
+    call.callee = b.memberExpression(
+      b.callExpression(b.identifier("run"), call.arguments),
+      b.identifier("then"),
+    );
+    call.arguments = [b.arrowFunctionExpression([], b.blockStatement([]))];
+
+    const printed = recast.print(ast, { sourceMapName: "out.map" });
+    assert.strictEqual(printed.code, "run(2).then(() => {});");
+
+    const smc = new sourceMap.SourceMapConsumer(printed.map);
+    const sourceAt = (column: number) =>
+      smc.originalPositionFor({ line: 1, column }).source;
+
+    assert.strictEqual(sourceAt(printed.code.indexOf("2")), "source.js");
+    assert.strictEqual(sourceAt(printed.code.indexOf("(2)") + 2), null);
+    assert.strictEqual(sourceAt(printed.code.indexOf("then")), null);
+    assert.strictEqual(sourceAt(printed.code.indexOf("(()")), "source.js");
+    assert.strictEqual(sourceAt(printed.code.indexOf("() =>")), null);
+    assert.strictEqual(sourceAt(printed.code.indexOf("{}")), null);
+    assert.strictEqual(sourceAt(printed.code.indexOf(");")), "source.js");
+    assert.strictEqual(sourceAt(printed.code.indexOf(";")), "source.js");
   });
 
   it("accepts an inputSourceMap without the content of its sources", function () {

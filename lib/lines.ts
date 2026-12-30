@@ -147,6 +147,25 @@ export class Lines {
       }
     });
 
+    // A source map position stays in effect until the next one on its line, so
+    // new code printed after reused code would get the position of the last
+    // reused character. Give it a position without a source instead.
+    const mappedStarts = new Set(
+      targetLines.mappings.map(
+        ({ targetLoc: { start } }) => start.line + ":" + start.column,
+      ),
+    );
+    targetLines.mappings.forEach(function ({ targetLoc: { end } }) {
+      const text = targetTextLines[end.line - 1];
+      const generated = getTextPos(targetLines, end, text);
+      if (
+        !mappedStarts.has(end.line + ":" + end.column) &&
+        /\S/.test(text.slice(generated.column))
+      ) {
+        smg.addMapping({ generated });
+      }
+    });
+
     return smg.toJSON();
   }
 
