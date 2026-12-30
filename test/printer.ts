@@ -3468,6 +3468,23 @@ describe("printer", function () {
       assert.strictEqual(new Printer().printGenerically(ast).code, code);
     });
 
+    ["babel", "babel-ts", "flow", "typescript"].forEach((name) => {
+      it(`parses them with recast/parsers/${name}`, function () {
+        const parser = require(`../parsers/${name}`);
+        const code = [
+          'import source wasm from "./a.wasm";',
+          'import defer * as ns from "./a.js";',
+          'import source from "./b.js";',
+          'import defer from "./c.js";',
+          'import.source("./a.wasm");',
+          'import.defer("./a.js");',
+        ].join(eol);
+        const ast = parse(code, { parser });
+        assert.strictEqual(new Printer().print(ast).code, code);
+        assert.strictEqual(new Printer().printGenerically(ast).code, code);
+      });
+    });
+
     it("keeps them when another part of the declaration changes", function () {
       const ast = parse('import defer * as ns from "./a.json";', {
         parser: babelParser,
